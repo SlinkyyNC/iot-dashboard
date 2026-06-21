@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Sensor Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    /* ── TOKENS ── */
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --border:    #21262d;
+      --text:      #e6edf3;
+      --muted:     #7d8590;
+      --temp:      #ff7b54;
+      --humid:     #4fc3f7;
+      --aqi:       #69db7c;
+      --aqi-warn:  #ffd43b;
+      --aqi-bad:   #ff6b6b;
+      --mono:      'JetBrains Mono', 'Fira Code', monospace;
+      --sans:      'Inter', system-ui, sans-serif;
+      --radius:    10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-left h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .header-left p {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--aqi);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* ── STAT CARDS ── */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 700px) {
+      .cards { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+
+    .card.temp::before  { background: var(--temp); }
+    .card.humid::before { background: var(--humid); }
+    .card.aqi::before   { background: var(--aqi); }
+
+    .card-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .card-value {
+      font-family: var(--mono);
+      font-size: 2.4rem;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+
+    .card.temp  .card-value { color: var(--temp); }
+    .card.humid .card-value { color: var(--humid); }
+    .card.aqi   .card-value { color: var(--aqi); }
+
+    .card-unit {
+      font-size: 1rem;
+      font-weight: 400;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .card-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+
+    /* ── CHARTS ── */
+    .charts {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 900px) {
+      .charts { grid-template-columns: 1fr; }
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+    }
+
+    .chart-card h2 {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 16px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 200px;
+    }
+
+    /* ── LOG TABLE ── */
+    .log-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+    }
+
+    .log-card h2 {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+      font-family: var(--mono);
+    }
+
+    th {
+      text-align: left;
+      color: var(--muted);
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--sans);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.03); }
+
+    .aqi-chip {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.72rem;
+    }
+
+    .aqi-good   { background: rgba(105,219,124,0.15); color: var(--aqi); }
+    .aqi-mod    { background: rgba(255,212,59,0.15);  color: var(--aqi-warn); }
+    .aqi-bad    { background: rgba(255,107,107,0.15); color: var(--aqi-bad); }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.72rem;
+      margin-top: 28px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>IoT Sensor Dashboard</h1>
+    <p>Live environmental monitoring · updates every 2s</p>
+  </div>
+  <div class="status-pill">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Connecting…</span>
+  </div>
+</header>
+
+<!-- STAT CARDS -->
+<div class="cards">
+  <div class="card temp">
+    <div class="card-label">Temperature</div>
+    <div class="card-value" id="valTemp">—<span class="card-unit">°C</span></div>
+    <div class="card-meta" id="metaTemp">Waiting for data</div>
+  </div>
+  <div class="card humid">
+    <div class="card-label">Humidity</div>
+    <div class="card-value" id="valHumid">—<span class="card-unit">%</span></div>
+    <div class="card-meta" id="metaHumid">Waiting for data</div>
+  </div>
+  <div class="card aqi">
+    <div class="card-label">Air Quality Index</div>
+    <div class="card-value" id="valAqi">—<span class="card-unit">AQI</span></div>
+    <div class="card-meta" id="metaAqi">Waiting for data</div>
+  </div>
+</div>
+
+<!-- CHARTS -->
+<div class="charts">
+  <div class="chart-card">
+    <h2>Temperature &amp; Humidity · Last 50 readings</h2>
+    <div class="chart-wrap">
+      <canvas id="chartTH"></canvas>
+    </div>
+  </div>
+  <div class="chart-card">
+    <h2>Air Quality Index</h2>
+    <div class="chart-wrap">
+      <canvas id="chartAqi"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- LOG TABLE -->
+<div class="log-card">
+  <h2>Recent Readings</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Timestamp (UTC)</th>
+        <th>Temp (°C)</th>
+        <th>Humidity (%)</th>
+        <th>AQI</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="logBody">
+      <tr><td colspan="5" style="color:var(--muted);text-align:center;padding:20px">Loading…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<footer>
+  Built by Syed Al-Shafi · IoT Sensor Dashboard · Python + Flask + Chart.js
+</footer>
+
+<script>
+const API = "http://localhost:5000/api";
+
+// ── Chart setup ──
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: { duration: 300 },
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { display: false },
+    y: {
+      grid: { color: 'rgba(255,255,255,0.05)' },
+      ticks: { color: '#7d8590', font: { family: 'JetBrains Mono, monospace', size: 10 } }
+    }
+  }
+};
+
+const ctxTH = document.getElementById("chartTH").getContext("2d");
+const chartTH = new Chart(ctxTH, {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [
+      {
+        label: "Temp °C",
+        data: [],
+        borderColor: "#ff7b54",
+        backgroundColor: "rgba(255,123,84,0.08)",
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        borderWidth: 2,
+        yAxisID: "y"
+      },
+      {
+        label: "Humidity %",
+        data: [],
+        borderColor: "#4fc3f7",
+        backgroundColor: "rgba(79,195,247,0.08)",
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        borderWidth: 2,
+        yAxisID: "y1"
+      }
+    ]
+  },
+  options: {
+    ...chartDefaults,
+    plugins: {
+      legend: {
+        display: true,
+        labels: { color: "#7d8590", font: { size: 11 } }
+      }
+    },
+    scales: {
+      x: { display: false },
+      y: {
+        position: "left",
+        grid: { color: "rgba(255,255,255,0.05)" },
+        ticks: { color: "#ff7b54", font: { size: 10 } }
+      },
+      y1: {
+        position: "right",
+        grid: { drawOnChartArea: false },
+        ticks: { color: "#4fc3f7", font: { size: 10 } }
+      }
+    }
+  }
+});
+
+const ctxAqi = document.getElementById("chartAqi").getContext("2d");
+const chartAqi = new Chart(ctxAqi, {
+  type: "bar",
+  data: {
+    labels: [],
+    datasets: [{
+      label: "AQI",
+      data: [],
+      backgroundColor: [],
+      borderRadius: 3
+    }]
+  },
+  options: { ...chartDefaults }
+});
+
+// ── Helpers ──
+function aqiColor(val) {
+  if (val <= 50)  return "#69db7c";
+  if (val <= 100) return "#ffd43b";
+  return "#ff6b6b";
+}
+
+function aqiLabel(val) {
+  if (val <= 50)  return '<span class="aqi-chip aqi-good">Good</span>';
+  if (val <= 100) return '<span class="aqi-chip aqi-mod">Moderate</span>';
+  return '<span class="aqi-chip aqi-bad">Poor</span>';
+}
+
+function formatTs(iso) {
+  return iso.replace("T", " ").replace("Z", "").substring(0, 19);
+}
+
+function setStatus(online) {
+  document.getElementById("statusDot").style.background = online ? "var(--aqi)" : "var(--aqi-bad)";
+  document.getElementById("statusText").textContent = online ? "Live" : "Offline";
+}
+
+// ── Load history ──
+async function loadHistory() {
+  try {
+    const res = await fetch(`${API}/history`);
+    const data = await res.json();
+    if (!data.length) return;
+
+    const last50 = data.slice(-50);
+    const labels = last50.map(d => formatTs(d.timestamp));
+    const temps = last50.map(d => d.temperature);
+    const humids = last50.map(d => d.humidity);
+    const aqis = last50.map(d => d.aqi);
+
+    chartTH.data.labels = labels;
+    chartTH.data.datasets[0].data = temps;
+    chartTH.data.datasets[1].data = humids;
+    chartTH.update();
+
+    chartAqi.data.labels = labels;
+    chartAqi.data.datasets[0].data = aqis;
+    chartAqi.data.datasets[0].backgroundColor = aqis.map(aqiColor);
+    chartAqi.update();
+
+    // Render table (last 10)
+    const recent = data.slice(-10).reverse();
+    renderTable(recent);
+    setStatus(true);
+  } catch (e) {
+    console.error("History load failed", e);
+  }
+}
+
+function renderTable(readings) {
+  const tbody = document.getElementById("logBody");
+  tbody.innerHTML = readings.map(d => `
+    <tr>
+      <td>${formatTs(d.timestamp)}</td>
+      <td style="color:var(--temp)">${d.temperature}</td>
+      <td style="color:var(--humid)">${d.humidity}</td>
+      <td>${d.aqi}</td>
+      <td>${aqiLabel(d.aqi)}</td>
+    </tr>
+  `).join("");
+}
+
+// ── Live SSE stream ──
+function startStream() {
+  const es = new EventSource(`${API}/stream`);
+
+  es.onmessage = (event) => {
+    const d = JSON.parse(event.data);
+    setStatus(true);
+
+    // Update cards
+    document.getElementById("valTemp").innerHTML   = `${d.temperature}<span class="card-unit">°C</span>`;
+    document.getElementById("valHumid").innerHTML  = `${d.humidity}<span class="card-unit">%</span>`;
+    document.getElementById("valAqi").innerHTML    = `${d.aqi}<span class="card-unit">AQI</span>`;
+
+    const tempStatus = d.temperature > 28 ? "⚠ High" : d.temperature < 18 ? "⚠ Low" : "Normal range";
+    const humidStatus = d.humidity > 70 ? "⚠ High" : d.humidity < 30 ? "⚠ Low" : "Normal range";
+    document.getElementById("metaTemp").textContent  = tempStatus;
+    document.getElementById("metaHumid").textContent = humidStatus;
+    document.getElementById("metaAqi").textContent   = d.aqi <= 50 ? "Good air quality" : d.aqi <= 100 ? "Moderate" : "⚠ Poor air quality";
+
+    // Append to charts
+    const label = formatTs(d.timestamp);
+    [chartTH, chartAqi].forEach(c => {
+      if (c.data.labels.length >= 50) {
+        c.data.labels.shift();
+        c.data.datasets.forEach(ds => ds.data.shift());
+        if (c === chartAqi) c.data.datasets[0].backgroundColor.shift();
+      }
+    });
+
+    chartTH.data.labels.push(label);
+    chartTH.data.datasets[0].data.push(d.temperature);
+    chartTH.data.datasets[1].data.push(d.humidity);
+    chartTH.update("none");
+
+    chartAqi.data.labels.push(label);
+    chartAqi.data.datasets[0].data.push(d.aqi);
+    chartAqi.data.datasets[0].backgroundColor.push(aqiColor(d.aqi));
+    chartAqi.update("none");
+
+    // Update table
+    fetch(`${API}/history`).then(r => r.json()).then(data => {
+      renderTable(data.slice(-10).reverse());
+    });
+  };
+
+  es.onerror = () => setStatus(false);
+}
+
+// ── Boot ──
+loadHistory().then(startStream);
+</script>
+</body>
+</html>
